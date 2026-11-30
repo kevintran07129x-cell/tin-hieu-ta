@@ -35,7 +35,8 @@ header{display:flex;justify-content:space-between;align-items:flex-start;gap:12p
 .up{color:var(--up)}.dn{color:var(--dn)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 @media (max-width:820px){.grid2{grid-template-columns:1fr}}
-.tw{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.grid2>*,.card{min-width:0}
+.tw{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
 th{font-size:12px;color:var(--mut);font-weight:600;position:sticky;top:0;background:var(--card);cursor:pointer;user-select:none}
@@ -78,6 +79,8 @@ a{color:var(--acc)}
 </header>
 
 <div class="kpis" id="kpis"></div>
+
+<div class="card" id="alerts"></div>
 
 <div class="card">
   <h2>VN-Index 1 năm và giai đoạn thị trường</h2>
@@ -197,8 +200,9 @@ function render() {
   const iw = $('#intraday');
   if (m.intraday) {
     iw.style.display = 'block';
-    iw.textContent = `Giá giữa phiên lúc ${D.generated.slice(11)}, chưa chốt. Điểm và tín hiệu mua/bán bên dưới có thể đổi sau ATC. Danh mục mẫu và bộ G1/G2 vẫn theo giá đóng cửa phiên trước${D.short && D.short.session ? ' (' + vnd(D.short.session) + ')' : ''}. Bản chốt cập nhật sau 15:40.`;
+    iw.textContent = `Giá giữa phiên lúc ${D.generated.slice(11)}, chưa chốt. Điểm, tín hiệu và cảnh báo bên dưới là tạm tính, có thể đổi sau ATC. Bảng G1/G2 và danh mục mẫu vẫn theo giá đóng cửa phiên trước${D.short && D.short.session ? ' (' + vnd(D.short.session) + ')' : ''}. Bản chốt cập nhật sau 15:40.`;
   } else iw.style.display = 'none';
+  alertsCard();
   const nOpen = D.rows.filter(r => r.ok_liq && Object.values(r.combos).some(c => c.open)).length;
   $('#kpis').innerHTML = [
     ['VN-Index', fmt(m.vnindex), pct(m.chg)],
@@ -222,6 +226,17 @@ function render() {
   $('#critlegend').innerHTML = 'Ô màu theo thứ tự: ' + D.criteria.map((c, i) => `<span>${i + 1}. ${c.label}</span>`).join('');
   shortCard();
   filters(); table(); hist(); loadPf();
+}
+
+function alertsCard() {
+  const A = D.alerts || [], el = $('#alerts');
+  if (!el) return;
+  const intr = D.market.intraday;
+  const row = a => `<div style="margin:3px 0"><span class="pill ${a.k === 'buy' ? 'g-up' : 'g-dn'}">${a.k === 'buy' ? 'Mua' : 'Bán'} ${a.s}</span> <b>${fmt(a.px)}</b> <span class="sub">[${a.set}] ${a.note}</span></div>`;
+  el.innerHTML = `<h2>Cảnh báo ${intr ? 'giữa phiên (tạm tính)' : 'chốt phiên'} <span class="sub">${D.generated.slice(11)} · ${vnd(D.market.session)}</span></h2>` +
+    (A.length ? A.filter(a => a.k === 'sell').map(row).join('') + A.filter(a => a.k === 'buy').map(row).join('')
+      : '<div class="empty">Không có tín hiệu mua/bán mới.</div>') +
+    `<div class="sub" style="margin-top:6px">${intr ? 'Tính theo giá lúc chạy: nếu đóng cửa giữ nguyên giá này thì tín hiệu sẽ bật, lệnh khớp mở cửa phiên sau.' : 'Lệnh khớp giá mở cửa phiên sau.'} Cảnh báo cũng gửi về điện thoại qua ứng dụng ntfy (chủ đề tin-hieu-ta-5371fea1).</div>`;
 }
 
 function shortCard() {

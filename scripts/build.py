@@ -102,7 +102,38 @@ def get(sym, is_index=False):
     if not INTRADAY and d is not None and len(d) and now.hour * 60 + now.minute < 15 * 60 + 5 \
             and d.index[-1] == pd.Timestamp(now.date()):
         src = d.attrs.get('src'); d = d.iloc[:-1]; d.attrs['src'] = src
+    # giữa phiên: nến ngày của nguồn chưa có hôm nay, ghép từ nến 15 phút
+    if INTRADAY and d is not None and len(d) and not os.environ.get('OFFLINE_DIR') \
+            and d.index[-1] < pd.Timestamp(now.date()):
+        b = today_bar(sym, is_index, now)
+        if b is not None:
+            src = d.attrs.get('src'); d = pd.concat([d, b]); d.attrs['src'] = src
     return d
+
+
+def today_bar(sym, is_index, now):
+    t0 = int(dt.datetime(now.year, now.month, now.day, tzinfo=VN).timestamp())
+    t1 = int(time.time()) + 60
+    kind = 'index' if is_index else 'stock'
+    srcs = [('https://services.entrade.com.vn/chart-api/v2/ohlcs/' + kind, '15'),
+            ('https://histdatafeed.vps.com.vn/tradingview/history', '15')]
+    for u, res in srcs:
+        try:
+            r = requests.get(u, params={'symbol': sym, 'resolution': res, 'from': t0, 'to': t1}, headers=UA, timeout=20)
+            r.raise_for_status()
+            j = r.json()
+            if not j or not j.get('t'):
+                continue
+            m = pd.DataFrame({k: j[k] for k in ('t', 'o', 'h', 'l', 'c', 'v')}).astype(float)
+            m = m[m.t >= t0].sort_values('t')
+            m = m[(m.c > 0) & (m.o > 0)]
+            if not len(m):
+                continue
+            return pd.DataFrame(dict(o=m.o.iloc[0], h=m.h.max(), l=m.l.min(), c=m.c.iloc[-1], v=m.v.sum()),
+                                index=[pd.Timestamp(now.date())])
+        except Exception:  # noqa: BLE001
+            continue
+    return None
 
 
 # ---------------- tính toán ----------------
@@ -146,6 +177,39 @@ def scan_symbol(meta, df, ix_close, session):
     return row, None, X
 
 
+def build_alerts(buys, sells, sh, rows):
+    """Danh sách cảnh báo mua/bán gửi điện thoại và hiện đầu trang."""
+    al = []
+    for x in buys:
+        al.append(dict(k='buy', set='A–D', s=x['s'], note='bật tổ hợp ' + ''.join(x['combos']), px=x['c']))
+    for x in sells:
+        al.append(dict(k='sell', set='A–D', s=x['s'], note='giá thủng Supertrend (tổ hợp ' + ''.join(x['combos']) + ')', px=x['c']))
+    if sh:
+        for x in sh['buys']:
+            if x.get('ok_liq'):
+                al.append(dict(k='buy', set=x['g'], s=x['s'], note='đủ điều kiện ' + x['g'], px=x['c']))
+        for x in sh['sells']:
+            al.append(dict(k='sell', set=x['g'], s=x['s'], note=f"{x['why']} (mua {x['buy_d'][8:10]}/{x['buy_d'][5:7]} giá {x['buy_px']}, {x['ret']:+.1f}%)", px=x['c']))
+    # danh mục mẫu A–D đang giữ mà giá đã dưới Supertrend
+    st_p = os.path.join(OUT, 'portfolio_state.json')
+    if os.path.exists(st_p):
+        held = json.load(open(st_p)).get('pos', {})
+        by = {r['s']: r for r in rows}
+        for s_, p in held.items():
+            r = by.get(s_)
+            if r and not r['crit'][3]:
+                al.append(dict(k='sell', set='Danh mục mẫu', s=s_, note=f"giá {r['c']} dưới Supertrend {r['st']} (mua {p['entry_px']})", px=r['c']))
+    # gộp các cảnh báo cùng mã, cùng chiều
+    out = {}
+    for x in al:
+        key = (x['k'], x['s'])
+        if key in out:
+            out[key]['set'] += ', ' + x['set']; out[key]['note'] += '; ' + x['note']
+        else:
+            out[key] = dict(x)
+    return sorted(out.values(), key=lambda x: (x['k'] != 'sell', x['s']))
+
+
 def main():
     t_start = time.time()
     uni = json.load(open(os.path.join(os.path.dirname(__file__), 'universe.json')))
@@ -164,6 +228,9 @@ def main():
     if ix is None or len(ix) < 260:
         sys.exit('Không tải được VN-Index, dừng.')
     session = ix.index[-1]
+    if INTRADAY and session < pd.Timestamp(dt.datetime.now(VN).date()):
+        print(f'Giữa phiên: chưa lấy được giá hôm nay (phiên cuối {session.date()}), giữ nguyên bản đã chốt.')
+        sys.exit(0)
     print('Phiên', session.date(), 'nguồn', ix.attrs.get('src'), flush=True)
 
     with ThreadPoolExecutor(max_workers=int(os.environ.get('WORKERS', '6'))) as ex:
@@ -222,9 +289,15 @@ def main():
         allf = {m['symbol']: df for m, df in zip(metas, frames)}
         short = nh.scan(metas, allf, session, LIQ_MIN)
         short['pf'] = nh.portfolio(allf, ix.c, session, LIQ_MIN)
+    # G1/G2 tạm tính theo giá hiện tại (chỉ giữa phiên): nếu đóng cửa ở giá này thì tín hiệu sẽ như sau
+    short_live = None
+    if INTRADAY:
+        short_live = nh.scan(metas, {m['symbol']: df for m, df in zip(metas, frames)}, session, LIQ_MIN)
+        short_live = {k: short_live[k] for k in ('buys', 'sells', 'holding')}
+    alerts = build_alerts(buys, sells, short_live if INTRADAY else short, rows)
     now = dt.datetime.now(VN)
     market['intraday'] = INTRADAY
-    latest = dict(
+    latest = dict(alerts=alerts, short_live=short_live,
         generated=now.strftime('%Y-%m-%d %H:%M'), liq_min=LIQ_MIN, cap_min=CAP_MIN, n_universe=len(metas), n_scored=len(rows),
         n_liq=len(liq_rows), skipped=skipped, sources=srcs, criteria=[dict(k=k, label=CRIT_LABEL[k]) for k in CRIT],
         combos={k: dict(name=v['name'], crit=v['crit']) for k, v in COMBOS.items()},
