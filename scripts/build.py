@@ -177,6 +177,39 @@ def scan_symbol(meta, df, ix_close, session):
     return row, None, X
 
 
+def build_alerts(buys, sells, sh, rows):
+    """Danh sách cảnh báo mua/bán gửi điện thoại và hiện đầu trang."""
+    al = []
+    for x in buys:
+        al.append(dict(k='buy', set='A–D', s=x['s'], note='bật tổ hợp ' + ''.join(x['combos']), px=x['c']))
+    for x in sells:
+        al.append(dict(k='sell', set='A–D', s=x['s'], note='giá thủng Supertrend (tổ hợp ' + ''.join(x['combos']) + ')', px=x['c']))
+    if sh:
+        for x in sh['buys']:
+            if x.get('ok_liq'):
+                al.append(dict(k='buy', set=x['g'], s=x['s'], note='đủ điều kiện ' + x['g'], px=x['c']))
+        for x in sh['sells']:
+            al.append(dict(k='sell', set=x['g'], s=x['s'], note=f"{x['why']} (mua {x['buy_d'][8:10]}/{x['buy_d'][5:7]} giá {x['buy_px']}, {x['ret']:+.1f}%)", px=x['c']))
+    # danh mục mẫu A–D đang giữ mà giá đã dưới Supertrend
+    st_p = os.path.join(OUT, 'portfolio_state.json')
+    if os.path.exists(st_p):
+        held = json.load(open(st_p)).get('pos', {})
+        by = {r['s']: r for r in rows}
+        for s_, p in held.items():
+            r = by.get(s_)
+            if r and not r['crit'][3]:
+                al.append(dict(k='sell', set='Danh mục mẫu', s=s_, note=f"giá {r['c']} dưới Supertrend {r['st']} (mua {p['entry_px']})", px=r['c']))
+    # gộp các cảnh báo cùng mã, cùng chiều
+    out = {}
+    for x in al:
+        key = (x['k'], x['s'])
+        if key in out:
+            out[key]['set'] += ', ' + x['set']; out[key]['note'] += '; ' + x['note']
+        else:
+            out[key] = dict(x)
+    return sorted(out.values(), key=lambda x: (x['k'] != 'sell', x['s']))
+
+
 def main():
     t_start = time.time()
     uni = json.load(open(os.path.join(os.path.dirname(__file__), 'universe.json')))
@@ -253,9 +286,15 @@ def main():
         short['session'] = str(prev.date())
     else:
         short = nh.scan(metas, {m['symbol']: df for m, df in zip(metas, frames)}, session, LIQ_MIN)
+    # G1/G2 tạm tính theo giá hiện tại (chỉ giữa phiên): nếu đóng cửa ở giá này thì tín hiệu sẽ như sau
+    short_live = None
+    if INTRADAY:
+        short_live = nh.scan(metas, {m['symbol']: df for m, df in zip(metas, frames)}, session, LIQ_MIN)
+        short_live = {k: short_live[k] for k in ('buys', 'sells', 'holding')}
+    alerts = build_alerts(buys, sells, short_live if INTRADAY else short, rows)
     now = dt.datetime.now(VN)
     market['intraday'] = INTRADAY
-    latest = dict(
+    latest = dict(alerts=alerts, short_live=short_live,
         generated=now.strftime('%Y-%m-%d %H:%M'), liq_min=LIQ_MIN, cap_min=CAP_MIN, n_universe=len(metas), n_scored=len(rows),
         n_liq=len(liq_rows), skipped=skipped, sources=srcs, criteria=[dict(k=k, label=CRIT_LABEL[k]) for k in CRIT],
         combos={k: dict(name=v['name'], crit=v['crit']) for k, v in COMBOS.items()},
