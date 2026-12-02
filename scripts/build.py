@@ -224,6 +224,11 @@ def main():
                 grp.setdefault(s, sec)
         by_sym = {m['symbol']: m for m in metas}
         metas = [dict(by_sym.get(s, {'symbol': s}), sector=sec) for s, sec in grp.items()]
+    now_vn = dt.datetime.now(VN)
+    if INTRADAY and os.environ.get('SCHEDULED') == '1' and now_vn.hour * 60 + now_vn.minute >= 14 * 60 + 30:
+        # GitHub hay chạy lịch trễ 1–2 giờ: bản giữa phiên đến sau 14:30 thì bỏ, chờ bản chốt phiên
+        print(f'Giữa phiên: lịch chạy trễ đến {now_vn:%H:%M}, bỏ qua, chờ bản chốt phiên.')
+        sys.exit(0)
     ix = get('VNINDEX', True)
     if ix is None or len(ix) < 260:
         sys.exit('Không tải được VN-Index, dừng.')
