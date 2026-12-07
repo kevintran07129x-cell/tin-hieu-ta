@@ -2,6 +2,7 @@
 
 G1 = MACD cắt lên signal + Stochastic(14,6,5) %K cắt lên %D dưới 25 + EMA9 cắt lên EMA26, cả ba trong 10 phiên.
 G2 = G1 + RSI vượt MA20-RSI, chạm lại, vượt lần nữa (4 điều kiện trong 10 phiên).
+Từ 7/12/2026 web chỉ dùng G2 (G1 trùng tín hiệu với G2, anh Kevin chọn bỏ G1).
 Mua giá mở cửa phiên sau tín hiệu. Bán giá mở cửa phiên thứ 30 kể từ ngày mua, hoặc phiên sau khi giá
 đóng cửa thấp hơn giá mua 7% (sớm nhất phiên thứ 3, hàng về T+2). Mỗi mã giữ một lệnh mỗi bộ.
 """
@@ -15,8 +16,6 @@ FB, FS = 0.0015, 0.0025
 WARM = 60
 
 STRATS = {
-    'G1': dict(name='MACD + Stoch<25 + EMA9/26 trong 10 phiên', cond=['M1', 'M3', 'M5'],
-               bt=dict(n=2203, win=46.2, avg_win=15.4, avg_loss=-7.3, exp=3.2, exp_is=4.5, exp_oos=1.5, base_is=2.5, base_oos=0.2, hold=23)),
     'G2': dict(name='MACD + Stoch<25 + RSI chạm lại MA20 + EMA9/26 trong 10 phiên', cond=['M1', 'M3', 'M4', 'M5'],
                bt=dict(n=641, win=48.5, avg_win=14.9, avg_loss=-7.1, exp=3.6, exp_is=5.1, exp_oos=1.6, base_is=2.5, base_oos=0.2, hold=24)),
 }
