@@ -1,1 +1,1 @@
-{"session":"2026-12-07","regime":"Suy giảm","vnindex":1657.8,"buys":[],"sells":[],"dist":[25,43,15,21,11,15,8,4,4,3,1,0],"n_liq":150,"short_buys":[{"s":"CMG","g":"G2"},{"s":"DGC","g":"G1"},{"s":"CMG","g":"G1"}],"short_sells":[{"s":"OCB","g":"G1","why":"Đủ 30 phiên","ret":-4.1},{"s":"OCB","g":"G2","why":"Đủ 30 phiên","ret":-4.1}]}
+{"session":"2026-12-07","regime":"Suy giảm","vnindex":1657.8,"buys":[],"sells":[],"dist":[25,43,15,21,11,15,8,4,4,3,1,0],"n_liq":150,"short_buys":[{"s":"CMG","g":"G2"}],"short_sells":[{"s":"OCB","g":"G2","why":"Đủ 30 phiên","ret":-4.1}]}
