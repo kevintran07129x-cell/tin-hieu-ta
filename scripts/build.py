@@ -289,8 +289,11 @@ def main():
         closed = {m['symbol']: (df[df.index <= prev] if df is not None else None) for m, df in zip(metas, frames)}
         short = nh.scan(metas, closed, prev, LIQ_MIN)
         short['session'] = str(prev.date())
+        short['pf'] = nh.portfolio(closed, ix.c[ix.index <= prev], prev, LIQ_MIN)
     else:
-        short = nh.scan(metas, {m['symbol']: df for m, df in zip(metas, frames)}, session, LIQ_MIN)
+        allf = {m['symbol']: df for m, df in zip(metas, frames)}
+        short = nh.scan(metas, allf, session, LIQ_MIN)
+        short['pf'] = nh.portfolio(allf, ix.c, session, LIQ_MIN)
     # G1/G2 tạm tính theo giá hiện tại (chỉ giữa phiên): nếu đóng cửa ở giá này thì tín hiệu sẽ như sau
     short_live = None
     if INTRADAY:
