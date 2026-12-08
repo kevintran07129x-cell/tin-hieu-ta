@@ -103,7 +103,7 @@ a{color:var(--acc)}
 </div>
 
 <div class="card" id="sh">
-  <h2>Bộ tín hiệu ngắn hạn G2 <span class="sub">(giữ tối đa 30 phiên, cắt lỗ 7%)</span></h2>
+  <h2>Bộ tín hiệu ngắn hạn G1, G2 <span class="sub">(giữ tối đa 30 phiên, cắt lỗ 7%)</span></h2>
   <div id="shrule" class="sub"></div>
   <div class="tw" style="margin-top:8px"><table id="shbt"></table></div>
   <div class="grid2" style="margin-top:6px">
@@ -212,7 +212,7 @@ function render() {
   const iw = $('#intraday');
   if (m.intraday) {
     iw.style.display = 'block';
-    iw.textContent = `Giá giữa phiên lúc ${D.generated.slice(11)}, chưa chốt. Điểm, tín hiệu và cảnh báo bên dưới là tạm tính, có thể đổi sau ATC. Bảng G2 và danh mục mẫu vẫn theo giá đóng cửa phiên trước${D.short && D.short.session ? ' (' + vnd(D.short.session) + ')' : ''}. Bản chốt cập nhật sau 15:40.`;
+    iw.textContent = `Giá giữa phiên lúc ${D.generated.slice(11)}, chưa chốt. Điểm, tín hiệu và cảnh báo bên dưới là tạm tính, có thể đổi sau ATC. Bảng G1/G2 và danh mục mẫu vẫn theo giá đóng cửa phiên trước${D.short && D.short.session ? ' (' + vnd(D.short.session) + ')' : ''}. Bản chốt cập nhật sau 15:40.`;
   } else iw.style.display = 'none';
   alertsCard();
   const nOpen = D.rows.filter(r => r.ok_liq && Object.values(r.combos).some(c => c.open)).length;
@@ -223,7 +223,7 @@ function render() {
     ['Điểm mua mới', D.buys.length, `mã bật tổ hợp, vốn hóa ≥ ${fmt(D.cap_min ?? 300, 0)} tỷ`, 'buycard'],
     ['Điểm bán', D.sells.length, 'mã Supertrend lật xuống', 'sellcard'],
     ['Đang giữ theo tổ hợp', nOpen, 'Supertrend chưa lật', 'allcard:open'],
-    ...(D.short ? [['Ngắn hạn G2', `${D.short.buys.length} mua · ${D.short.sells.length} bán`, `đang giữ ${D.short.holding.length} vị thế`, 'sh']] : []),
+    ...(D.short ? [['Ngắn hạn G1/G2', `${D.short.buys.length} mua · ${D.short.sells.length} bán`, `đang giữ ${D.short.holding.length} vị thế`, 'sh']] : []),
   ].map(([l, v, n, go]) => `<div class="kpi" data-go="${go}" role="link" tabindex="0" title="Xem chi tiết"><div class="l">${l}</div><div class="v">${v}</div><div class="n">${n}</div></div>`).join('');
   $('#regnote').textContent = m.regime_note;
   chart(m.history);
@@ -254,14 +254,14 @@ function alertsCard() {
 function shortCard() {
   const S = D.short;
   if (!S) { $('#sh').style.display = 'none'; return; }
-  const gt = g => `<span class="tag ${g === 'G2' ? 'new' : 'on'}">${g}</span>`;
+  const gt = g => `<span class="tag ${g.includes('G2') ? 'new' : 'on'}">${g}</span>`;
   const why = w => `<span class="pill ${w === 'Cắt lỗ 7%' ? 'g-dn' : 'g-w'}">${w}</span>`;
   const low = r => r.ok_liq ? '' : ' <span class="pill g-w" title="GTGD TB20 dưới ngưỡng">thanh khoản thấp</span>';
   $('#shrule').innerHTML = Object.entries(S.strats).map(([k, v]) => `<div style="margin:3px 0">${gt(k)} <b>${v.name}</b>: ${v.cond.map(c => S.cond_label[c]).join('; ')}.</div>`).join('') +
     `<div style="margin-top:4px">Tín hiệu khi tất cả điều kiện của bộ đã xảy ra trong ${S.rule.win} phiên gần nhất (ít nhất một điều kiện xảy ra đúng phiên này). Mua giá mở cửa phiên sau. Bán giá mở cửa phiên thứ ${S.rule.hold} kể từ ngày mua, hoặc phiên sau khi giá đóng cửa thấp hơn giá mua ${fmt(S.rule.stop, 0)}% (sớm nhất phiên thứ 3). Không có tín hiệu bán nào khác.</div>`;
   const bt = Object.entries(S.strats).map(([k, v]) => { const b = v.bt, r = S.stats[k] || {};
     return `<tr><td>${gt(k)}</td><td class="num">${b.n.toLocaleString('vi-VN')}</td><td class="num">${fmt(b.win, 0)}%</td><td class="num">${pct(b.avg_win)} / ${pct(b.avg_loss)}</td><td class="num">${pct(b.exp)}</td><td class="num">${pct(b.exp_is)} <span class="sub">(nền ${fmt(b.base_is, 1)}%)</span></td><td class="num">${pct(b.exp_oos)} <span class="sub">(nền ${fmt(b.base_oos, 1)}%)</span></td><td class="num">${r.n ?? '–'} · ${r.win == null ? '–' : fmt(r.win, 0) + '%'} · ${pct(r.exp)}</td></tr>`; }).join('');
-  $('#shbt').innerHTML = `<thead><tr><th>Bộ</th><th class="num">Số lệnh 2014–2026</th><th class="num">% lệnh lãi</th><th class="num">Lãi TB / Lỗ TB</th><th class="num">Kỳ vọng/lệnh</th><th class="num">2014–2021</th><th class="num">2022–2026</th><th class="num">Dữ liệu web từ ${S.stats.G2 ? vnd(S.stats.G2.start) : '–'}: lệnh · lãi · kỳ vọng</th></tr></thead><tbody>${bt}</tbody>`;
+  $('#shbt').innerHTML = `<thead><tr><th>Bộ</th><th class="num">Số lệnh 2014–2026</th><th class="num">% lệnh lãi</th><th class="num">Lãi TB / Lỗ TB</th><th class="num">Kỳ vọng/lệnh</th><th class="num">2014–2021</th><th class="num">2022–2026</th><th class="num">Dữ liệu web từ ${S.stats.G1 ? vnd(S.stats.G1.start) : '–'}: lệnh · lãi · kỳ vọng</th></tr></thead><tbody>${bt}</tbody>`;
   $('#shbuy').innerHTML = S.buys.length ? `<thead><tr><th>Mã</th><th>Bộ</th><th>Ngành</th><th class="num">Giá</th><th class="num">+/-</th><th class="num">GTGD20</th></tr></thead><tbody>` +
     S.buys.map(r => `<tr><td><b>${r.s}</b>${low(r)}</td><td>${gt(r.g)}</td><td>${r.sec || ''}</td><td class="num">${fmt(r.c)}</td><td class="num">${pct(r.chg)}</td><td class="num">${fmt(r.liq, 1)}</td></tr>`).join('') + '</tbody>'
     : '<tr><td class="empty">Không có tín hiệu mua mới trong phiên này.</td></tr>';

@@ -2,7 +2,7 @@
 
 G1 = MACD cắt lên signal + Stochastic(14,6,5) %K cắt lên %D dưới 25 + EMA9 cắt lên EMA26, cả ba trong 10 phiên.
 G2 = G1 + RSI vượt MA20-RSI, chạm lại, vượt lần nữa (4 điều kiện trong 10 phiên).
-Từ 7/12/2026 web chỉ dùng G2 (G1 trùng tín hiệu với G2, anh Kevin chọn bỏ G1).
+8/12/2026: giữ cả G1 và G2. Lệnh trùng (cùng mã, cùng ngày mua) gộp thành một dòng 'G1+G2'.
 Mua giá mở cửa phiên sau tín hiệu. Bán giá mở cửa phiên thứ 30 kể từ ngày mua, hoặc phiên sau khi giá
 đóng cửa thấp hơn giá mua 7% (sớm nhất phiên thứ 3, hàng về T+2). Mỗi mã giữ một lệnh mỗi bộ.
 """
@@ -16,6 +16,8 @@ FB, FS = 0.0015, 0.0025
 WARM = 60
 
 STRATS = {
+    'G1': dict(name='MACD + Stoch<25 + EMA9/26 trong 10 phiên', cond=['M1', 'M3', 'M5'],
+               bt=dict(n=2203, win=46.2, avg_win=15.4, avg_loss=-7.3, exp=3.2, exp_is=4.5, exp_oos=1.5, base_is=2.5, base_oos=0.2, hold=23)),
     'G2': dict(name='MACD + Stoch<25 + RSI chạm lại MA20 + EMA9/26 trong 10 phiên', cond=['M1', 'M3', 'M4', 'M5'],
                bt=dict(n=641, win=48.5, avg_win=14.9, avg_loss=-7.1, exp=3.6, exp_is=5.1, exp_oos=1.6, base_is=2.5, base_oos=0.2, hold=24)),
 }
@@ -146,7 +148,20 @@ def scan(metas, dfs, session, liq_min=1.0, recent=60):
             out['stats'][k] = dict(n=int(len(rs)), win=_r(len(w) / len(rs) * 100, 1), exp=_r(rs.mean() * 100, 2),
                                    avg_win=_r(w.mean() * 100, 1) if len(w) else None, avg_loss=_r(lo.mean() * 100, 1) if len(lo) else None,
                                    start=str(min(d.index[WARM] for d in dfs.values() if d is not None and len(d) > WARM).date()))
-    out['buys'].sort(key=lambda x: (x['g'] != 'G2', -(x['liq'] or 0)))
+    # G2 = G1 + thêm điều kiện nên hay trùng lệnh: gộp dòng cùng mã, cùng ngày mua thành 'G1+G2'
+    def merge(lst, key):
+        seen = {}
+        for x in lst:
+            kk = key(x)
+            if kk in seen:
+                seen[kk]['g'] = 'G1+G2'
+            else:
+                seen[kk] = x
+        return list(seen.values())
+    out['buys'] = merge(out['buys'], lambda x: x['s'])
+    for part in ('holding', 'sells', 'closed'):
+        out[part] = merge(out[part], lambda x: (x['s'], x['buy_d'], x.get('sell_d')))
+    out['buys'].sort(key=lambda x: ('G2' not in x['g'], -(x['liq'] or 0)))
     out['holding'].sort(key=lambda x: (x['g'], x['buy_d']))
     out['closed'].sort(key=lambda x: x['sell_d'], reverse=True)
     out['strats'] = {k: dict(name=v['name'], cond=v['cond'], bt=v['bt']) for k, v in STRATS.items()}
