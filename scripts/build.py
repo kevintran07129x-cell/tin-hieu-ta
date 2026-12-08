@@ -7,7 +7,7 @@ Biến môi trường:
   LIQ_MIN       ngưỡng GTGD TB20 tỷ đồng (mặc định 1)
   INTRADAY=1    chạy giữa phiên (sau 11:30): giữ nến hôm nay chưa chốt, chỉ ghi latest.json
                 (đánh dấu market.intraday); không ghi nhật ký phiên, không đổi danh mục mẫu;
-                G2 vẫn tính theo giá đóng cửa phiên trước.
+                G1/G2 vẫn tính theo giá đóng cửa phiên trước.
   WATCHLIST     0 = chấm cả universe.json; mặc định chỉ chấm mã trong scripts/watchlist.json
 """
 import datetime as dt
@@ -283,15 +283,15 @@ def main():
         return sorted(out, key=lambda x: (-len(x['combos']), -x['liq']))
 
     buys, sells = events('buy'), events('sell')
-    # bộ tín hiệu ngắn hạn G2 (giữ tối đa 30 phiên, cắt lỗ 7%)
-    if INTRADAY:      # G2 chỉ theo giá đóng cửa: bỏ nến hôm nay chưa chốt
+    # bộ tín hiệu ngắn hạn G1/G2 (giữ tối đa 30 phiên, cắt lỗ 7%)
+    if INTRADAY:      # G1/G2 chỉ theo giá đóng cửa: bỏ nến hôm nay chưa chốt
         prev = ix.index[-2]
         closed = {m['symbol']: (df[df.index <= prev] if df is not None else None) for m, df in zip(metas, frames)}
         short = nh.scan(metas, closed, prev, LIQ_MIN)
         short['session'] = str(prev.date())
     else:
         short = nh.scan(metas, {m['symbol']: df for m, df in zip(metas, frames)}, session, LIQ_MIN)
-    # G2 tạm tính theo giá hiện tại (chỉ giữa phiên): nếu đóng cửa ở giá này thì tín hiệu sẽ như sau
+    # G1/G2 tạm tính theo giá hiện tại (chỉ giữa phiên): nếu đóng cửa ở giá này thì tín hiệu sẽ như sau
     short_live = None
     if INTRADAY:
         short_live = nh.scan(metas, {m['symbol']: df for m, df in zip(metas, frames)}, session, LIQ_MIN)
@@ -345,7 +345,7 @@ def main():
     print(f"Danh mục mẫu: đang giữ {len(live['pos'])}, chờ mua {len(live['pend_buy'])}; mô phỏng từ {b['start']}: "
           f"{b.get('ret')}% vs VN-Index {b.get('vni_ret')}%, {b['n_trades']} lệnh", flush=True)
 
-    print(f"Ngắn hạn G2: mua mới {len(short['buys'])}, đang giữ {len(short['holding'])}, bán phiên tới {len(short['sells'])}", flush=True)
+    print(f"Ngắn hạn G1/G2: mua mới {len(short['buys'])}, đang giữ {len(short['holding'])}, bán phiên tới {len(short['sells'])}", flush=True)
     print(f"Xong {len(rows)} mã ({len(liq_rows)} đủ thanh khoản), bỏ qua {len(skipped)}; "
           f"mua mới {len(buys)}, bán {len(sells)}; nguồn {srcs}; {time.time() - t_start:.0f}s")
 
