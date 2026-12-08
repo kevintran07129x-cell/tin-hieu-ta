@@ -1,6 +1,6 @@
 phien_cuoi=2026-12-08
-cap_nhat_luc=2026-12-09 04:20 (gio VN)
+cap_nhat_luc=2026-12-09 05:21 (gio VN)
 so_ma=315
 nguon=DNSE entrade (du phong VPS histdatafeed); gia co phieu nghin dong, da dieu chinh; chi so tinh diem
 cham_phien=ART,HAC,HBS,ITA,PGS
-loi=khong
+loi=HNXINDEX,UPCOMINDEX
